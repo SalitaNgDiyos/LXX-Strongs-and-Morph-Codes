@@ -1,6 +1,6 @@
 # LXX Strong's and Morphology Codes (theWord Modules)
 
-Fully tagged Greek Old Testament (Septuagint) modules and morphology code dictionary for theWord Bible software (Windows, Linux, Android), keyed to Strong's numbers (`G1–G15737`) and paired with the companion lexicon **The Greek Bible English Lexicons (`GBL-EPV`)** (`SalitaNgDiyos/The-Greek-Bible-English-Lexicons`).
+Fully tagged Greek Old Testament (Septuagint) modules and morphology code dictionary for theWord Bible software (Windows, Linux, Android), keyed to Strong's numbers (`G1–G15741`) and paired with the companion lexicon **The Greek Bible English Lexicons (`GBL-EPV`)** (`SalitaNgDiyos/The-Greek-Bible-English-Lexicons`).
 
 ## Included Modules (`modules/`)
 
