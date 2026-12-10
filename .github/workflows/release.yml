@@ -6,6 +6,7 @@ on:
     paths:
       - 'modules/*.ot'
       - 'modules/*.dct.twm'
+      - 'modules/*_USFM.zip'
   workflow_dispatch:
 
 permissions:
@@ -18,31 +19,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Build, audit, and commit updated attribution modules if missing
-        run: |
-          if [ ! -f "modules/LXX_Brenton_2026-11-21_2015.ot" ]; then
-            python3 tools/apply_lxx_attribution_fix.py
-            python3 tools/audit_lxx_repo.py
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add modules/LXX_Brenton_2026-11-21_2015.ot modules/LXX_Rahlfs_2026-11-21_2015.ot modules/SweteLXX_2026-11-21_2015.ot modules/Packard_s_and_Robinson_s_Morphological_Analysis_Codes_dct_2026-11-21_2015.dct.twm
-            git commit -m "Apply LXX attribution, copyright, and GBL-EPV updates (2026-11-21_2015)"
-            git push origin HEAD:master
-          fi
+      - name: Audit repository modules
+        run: python3 tools/audit_lxx_repo.py
       - name: Release the module files that were updated
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Files added or changed in this push (the newest commit); on a manual run, the newest dated file of each module
-          CHANGED=$(git diff --name-only --diff-filter=AMR HEAD~1 HEAD -- 'modules/*.ot' 'modules/*.dct.twm')
+          CHANGED=$(git diff --name-only --diff-filter=AMR HEAD~1 HEAD -- 'modules/*.ot' 'modules/*.dct.twm' 'modules/*_USFM.zip')
           if [ -z "$CHANGED" ]; then
             for P in LXX_Brenton SweteLXX LXX_Rahlfs Packard_s_and_Robinson_s_Morphological_Analysis_Codes_dct; do
               F=$(ls modules/${P}_*.ot modules/${P}_*.dct.twm 2>/dev/null | sort | tail -n 1); [ -n "$F" ] && CHANGED="$CHANGED"$'\n'"$F"
+              Z=$(ls modules/${P}_*_USFM.zip 2>/dev/null | sort | tail -n 1); [ -n "$Z" ] && CHANGED="$CHANGED"$'\n'"$Z"
             done
           fi
-          # tag = newest date-time found in the file names
-          TAG=$(echo "$CHANGED" | sed -nE 's#.*_([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4})\.(ot|dct\.twm)$#\1#p' | sort | tail -n 1)
-          FILES=$(echo "$CHANGED" | grep -E "_${TAG}\.(ot|dct\.twm)$")
+          TAG=$(echo "$CHANGED" | sed -nE 's#.*_([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4})(\.(ot|dct\.twm)|_USFM\.zip)$#\1#p' | sort | tail -n 1)
+          FILES=$(echo "$CHANGED" | grep -E "_${TAG}(\.(ot|dct\.twm)|_USFM\.zip)$")
           echo "Tag: $TAG"; echo "Files:"; echo "$FILES"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag
