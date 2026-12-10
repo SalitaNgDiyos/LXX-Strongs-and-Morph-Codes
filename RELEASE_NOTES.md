@@ -1,14 +1,10 @@
-LXX Strong's & Morphology Modules update (`2026-12-02_1259`):
+LXX Strong's & Morphology Modules update (`2026-12-10_1028`):
 
-- LXX_Rahlfs_2026-12-02_1259.ot, LXX_Brenton_2026-12-02_1259.ot and SweteLXX_2026-12-02_1259.ot: words that carried the number of another word now carry their own GBL-EPV number:
-  - γέρας (Num 18:8; Esth 3:13): G1094 γῆρας to G15738 γέρας.
-  - ἠχώ (Job 4:13): G2192 ἔχω to G15739 ἠχώ; ἠχοῦντι (Job 30:4): G2192 ἔχω to G2278 ἠχέω.
-  - σωρός (Josh 7:26; 8:29; 2 Sam 18:17; 2 Chr 31:6-9; Job 21:32): G4673 σορός to G15740 σωρός.
-  - ἐκπολεμέω (Exod 1:10; Deut 20:10, 19; Josh 8:31; 9:2; 10:4; 22:12; 23:3, 10; Judg 9:52; 10:9): G4170 πολεμέω to G15741 ἐκπολεμέω.
-  - ἐρεθισμός (Deut 31:27): G6011 ἐθισμός to G7652 ἐρεθισμός; Deut 28:22 lemma corrected to ἐρεθισμός.
-  - διευλαβοῦ (Deut 28:60): G2125 to G11315 διευλαβέομαι; προσεῖπεν (Prov 7:13): G2036 to G8416 προσεῖπον.
-  - Lemmas corrected: σορός in Gen 50:26 (Brenton, Swete), σκιρτάω in Gen 25:22 (Rahlfs).
-- Only Strong's numbers and lemmas changed; the Greek text and morphology codes are unchanged. Every change is listed in change-logs/LXX_number_fixes_2026-12-02_1259.csv.
-- Use with GBL-EPV 2026-12-02_1259 or newer, which has the new entries G15738-G15741.
+- `LXX_Brenton_2026-12-10_1028.ot` (91 fixes), `SweteLXX_2026-12-10_1028.ot` (88 fixes), and `LXX_Rahlfs_2026-12-10_1028.ot` (53 fixes): full-OT verb morphology audit fixing **232** unambiguous surface-form vs. morphology-tag mismatches:
+  - **Voice mismatches (Middle/Passive tagged as Active):** e.g., `τεκνοποιήσωμαι` in Gen 16:2 (`LXX_Brenton`) and Gen 30:3 (`SweteLXX`) fixed from `V-AAS-2S` to `V-AMS-1S`, plus `κατασοφισώμεθα`, `μαιοῦσθε`, `ἐνοσφίσαντο`, `φάγησθε`, `τέξομαι`, `διελεῖσθε`, `ἰάσομαι`, `πεσοῦνται`, `ἐσόμεθα`, `συλλογισθήσεται`, `ἠκούσθησαν`, `ἐμνήσθησαν`, and others.
+  - **Person/number mismatches:** e.g., `-σαν`/`-νται`/`-ντο` 3rd plural forms tagged singular, `εἶπεν`/`ἐγένετο`/`ἦν`/`εἰσί`/`δῷ`/`ἔγνω`/`ἐγενήθη` number mismatches, 1st singular `-α`/`-μαι` tagged as plural, 2nd singular `-σεις`/`-σῃς` tagged as 3S/2P, `-μεθα`/`-σθε` person mismatches.
+  - **Mood & tense mismatches:** e.g., `τεκνοποιήσεις` (Gen 16:2 `SweteLXX`, `V-AAS-2S` -> `V-FAI-2S`), `τεκνοποιήσῃ` (Jer 31:8 `SweteLXX`, `V-FAI-3S` -> `V-AAS-3S`), `-σουσι(ν)`/`-σεις` future indicatives tagged subjunctive, `-σωσι(ν)`/`-σῃς`/`-σῃ` aorist subjunctives tagged indicative, `-σθαι` infinitives tagged finite, `-σάτωσαν` imperatives tagged indicative/subjunctive, and `-κα` perfects tagged pluperfect.
+- Only verb morphology tags changed; Greek text, Strong's numbers, and lemmas are unchanged. All 232 changes are logged in `change-logs/LXX_morph_fixes_2026-12-10_1028.csv` and reproducible via `tools/fix_verb_morph.py`.
+- Verified with `tools/audit_lxx_repo.py` (`0` issues; 100% of updated tags exist in `Packard_s_and_Robinson_s_Morphological_Analysis_Codes_dct`).
 
-Place the updated .ot files in your theWord Modules folder alongside GBL-EPV (SalitaNgDiyos/The-Greek-Bible-English-Lexicons).
+Place the updated `.ot` files in your theWord Modules folder alongside `GBL-EPV` (`SalitaNgDiyos/The-Greek-Bible-English-Lexicons`).
