@@ -9,15 +9,17 @@ import re
 import sqlite3
 import sys
 import unicodedata
+import zipfile
 from pathlib import Path
 
-TAG = "2026-12-10_1028"
-PREV_TAG = "2026-12-02_1259"
+TAG = "2026-12-20_1805"
+PREV_TAG = "2026-12-10_1950"
 
 ROOT = Path(__file__).resolve().parent.parent
 DICT_PATH = ROOT / "modules/Packard_s_and_Robinson_s_Morphological_Analysis_Codes_dct_2026-11-21_2015.dct.twm"
 
-TAG_RE = re.compile(r'([^\s<>]+?)<WG(\d+)><WT([^ >]+)(\s+l="([^"]*)")?>')
+TAG_RE = re.compile(r'([^\s<>]+?)(?:<WG(\d+)>)?<WT([^ >]+)(\s+l="([^"]*)")?>')
+USFM_W_RE = re.compile(r'\\w ([^|]+)\|([^\\]+)\\w\*')
 
 # Load KJV OT verse index for readable verse references in the CSV log
 with open(ROOT / "tools/kjv_ot_canon.json", encoding="utf-8") as f:
@@ -47,8 +49,81 @@ def strip_diacritics(w: str) -> str:
     return ''.join(c for c in nfd if not unicodedata.combining(c))
 
 
+EIDOS_PARTICIPLES = {
+    'εἰδώς', 'εἰδός', 'εἰδότος', 'εἰδότι', 'εἰδότα',
+    'εἰδότες', 'εἰδότων', 'εἰδόσι', 'εἰδόσιν', 'εἰδότας',
+    'εἰδυῖα', 'εἰδυίας', 'εἰδυίᾳ', 'εἰδυῖαν', 'εἰδυῖαι', 'εἰδυιῶν', 'εἰδυίαις',
+}
+
+
+def fix_oida_rmac(w: str, wt: str, lemma: str):
+    """Unambiguous οἶδα/ὁράω morphology fixes for RMAC (Brenton/Swete)."""
+    m = re.match(r'^V-(2)?([PIFARLX])([AMPEDNOQ])([ISOMNP])(?:-([123][SP]|[NGDAV][SP][MFN]))?(.*)$', wt)
+    if not m:
+        return None
+    aor2, t, v, mood, end, rest = m.groups()
+    aor2 = aor2 or ""
+    rest = rest or ""
+    if not end:
+        return None
+    orig = norm_greek(w)
+
+    if mood == 'P':
+        if orig in EIDOS_PARTICIPLES and (t != 'R' or v != 'A'):
+            return (f"V-{aor2}RAP-{end}{rest}", "OIDA_PTC_TENSE")
+        if orig == 'ὁρῶσα' and end != 'NSF':
+            return (f"V-{aor2}{t}{v}P-NSF{rest}", "HORWSA_CASE")
+        return None
+
+    if mood not in ('I', 'S', 'O', 'M'):
+        return None
+    if orig in ('ᾔδειν', 'ἤδειν') and (t != 'L' or v != 'A' or mood != 'I' or end != '1S'):
+        return (f"V-{aor2}LAI-1S{rest}", "OIDA_HDEIN_1S")
+    if orig in ('ᾔδεις', 'ἤδεις') and (t != 'L' or v != 'A' or mood != 'I' or end != '2S'):
+        return (f"V-{aor2}LAI-2S{rest}", "OIDA_HDEIS_2S")
+    if orig in ('ᾔδει', 'ἤδει') and (t != 'L' or v != 'A' or mood != 'I' or end != '3S'):
+        return (f"V-{aor2}LAI-3S{rest}", "OIDA_HDEI_3S")
+    if orig == 'εἶδαν' and (t != 'A' or v != 'A' or mood != 'I' or end != '3P'):
+        return (f"V-{aor2}AAI-3P{rest}", "EIDAN_3P")
+    return None
+
+
+def fix_oida_catss(w: str, wt: str, lemma: str):
+    """Unambiguous οἶδα/ὁράω morphology fixes for CATSS (Rahlfs)."""
+    m = re.match(r'^(V[^-]*)-([PIFARLXY])([AMPEDNOQ])([ISOMDNP])([123][SP]|[NGDAV][SP][MFN])?(.*)$', wt)
+    if not m:
+        return None
+    prefix, t, v, mood, end, rest = m.groups()
+    rest = rest or ""
+    if not end:
+        return None
+    orig = norm_greek(w)
+
+    if mood == 'P':
+        if orig in EIDOS_PARTICIPLES and (t != 'X' or v != 'A'):
+            return (f"VX-XAP{end}{rest}", "OIDA_PTC_TENSE")
+        if orig == 'ὁρῶσα' and end != 'NSF':
+            return (f"{prefix}-{t}{v}PNSF{rest}", "HORWSA_CASE")
+        return None
+
+    if mood not in ('I', 'S', 'O', 'D'):
+        return None
+    if orig in ('ᾔδειν', 'ἤδειν') and (t != 'Y' or v != 'A' or mood != 'I' or end != '1S'):
+        return (f"VXI-YAI1S{rest}", "OIDA_HDEIN_1S")
+    if orig in ('ᾔδεις', 'ἤδεις') and (t != 'Y' or v != 'A' or mood != 'I' or end != '2S'):
+        return (f"VXI-YAI2S{rest}", "OIDA_HDEIS_2S")
+    if orig in ('ᾔδει', 'ἤδει') and (t != 'Y' or v != 'A' or mood != 'I' or end != '3S'):
+        return (f"VXI-YAI3S{rest}", "OIDA_HDEI_3S")
+    if orig == 'εἶδαν' and (t != 'A' or v != 'A' or mood != 'I' or end != '3P'):
+        return (f"{prefix}-AAI3P{rest}", "EIDAN_3P")
+    return None
+
+
 def fix_rmac(w: str, wt: str, lemma: str):
     """Return (new_wt, rule) if wt unambiguously contradicts surface form w, else None."""
+    oida = fix_oida_rmac(w, wt, lemma)
+    if oida:
+        return oida
     m = re.match(r'^V-(2)?([PIFARLX])([AMPEDNOQ])([ISOMNP])(?:-([123][SP]|[NGDAV][SP][MFN]))?(.*)$', wt)
     if not m:
         return None
@@ -174,7 +249,10 @@ def fix_rmac(w: str, wt: str, lemma: str):
 
 def fix_catss(w: str, wt: str, lemma: str):
     """Return (new_wt, rule) for CATSS (Rahlfs) tags if wt unambiguously contradicts surface form w."""
-    m = re.match(r'^(V[^-]*)-([PIFARLX])([AMPEDNOQ])([ISOMDNP])([123][SP]|[NGDAV][SP][MFN])?(.*)$', wt)
+    oida = fix_oida_catss(w, wt, lemma)
+    if oida:
+        return oida
+    m = re.match(r'^(V[^-]*)-([PIFARLXY])([AMPEDNOQ])([ISOMDNP])([123][SP]|[NGDAV][SP][MFN])?(.*)$', wt)
     if not m:
         return None
     prefix, t, v, mood, end, rest = m.groups()
@@ -290,8 +368,10 @@ def main():
                     return m.group(0)
                 mod_count += 1
                 ref = LINE_TO_REF.get(lineno, f"Line {lineno}")
-                all_changes.append((out_name, ref, w, f"G{wg}", wt, new_wt, rule, lemma))
-                return f"{w}<WG{wg}><WT{new_wt}{lemma_attr}>"
+                wg_str = f"G{wg}" if wg else ""
+                wg_tag = f"<WG{wg}>" if wg else ""
+                all_changes.append((out_name, ref, w, wg_str, wt, new_wt, rule, lemma))
+                return f"{w}{wg_tag}<WT{new_wt}{lemma_attr}>"
 
             out_lines.append(TAG_RE.sub(repl, line))
 
@@ -312,5 +392,114 @@ def main():
     print(f"Total changes logged to {csv_path.name}: {len(all_changes)}")
 
 
+def run_usfm_and_replace():
+    """Apply verified οἶδα/ὁράω morph fixes to all 3 USFM zips (PREV_TAG -> TAG),
+    rebuild the 3 KJV-slotted .ot modules from those USFM zips, log all changes
+    to CSV, and remove the replaced PREV_TAG USFM zips and .ot files."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_aligned_lxx
+
+    conn = sqlite3.connect(DICT_PATH)
+    valid_codes = {r[0] for r in conn.execute("SELECT subject FROM topics")}
+    conn.close()
+
+    usfm_jobs = [
+        (f"LXX_Brenton_Brenton-numbered_{PREV_TAG}_USFM.zip",
+         f"LXX_Brenton_Brenton-numbered_{TAG}_USFM.zip", False),
+        (f"SweteLXX_Swete-numbered_{PREV_TAG}_USFM.zip",
+         f"SweteLXX_Swete-numbered_{TAG}_USFM.zip", False),
+        (f"LXX_Rahlfs_Rahlfs-numbered_{PREV_TAG}_USFM.zip",
+         f"LXX_Rahlfs_Rahlfs-numbered_{TAG}_USFM.zip", True),
+    ]
+
+    all_changes = []
+    missing_codes = set()
+
+    for in_name, out_name, is_catss in usfm_jobs:
+        in_path = ROOT / "modules" / in_name
+        out_path = ROOT / "modules" / out_name
+        mod_count = 0
+
+        with zipfile.ZipFile(in_path, "r") as zin, zipfile.ZipFile(
+            out_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+        ) as zout:
+            for info in zin.infolist():
+                raw = zin.read(info.filename)
+                if not info.filename.endswith(".usfm"):
+                    zout.writestr(info, raw)
+                    continue
+                text = raw.decode("utf-8")
+                book_code = info.filename.split(".")[0]
+                ch = ""
+                out_lines = []
+                for line in text.splitlines(keepends=True):
+                    if line.startswith("\\c "):
+                        ch = line.split()[1]
+                        out_lines.append(line)
+                        continue
+                    v = line.split()[1] if line.startswith("\\v ") else ""
+
+                    def repl_w(m):
+                        nonlocal mod_count
+                        w, attrs = m.group(1), m.group(2)
+                        mm = re.search(r'x-morph="([^"]+)"', attrs)
+                        if not mm:
+                            return m.group(0)
+                        wt = mm.group(1)
+                        lm = re.search(r'lemma="([^"]*)"', attrs)
+                        sm = re.search(r'strong="([^"]*)"', attrs)
+                        lemma = lm.group(1) if lm else ""
+                        strong = sm.group(1) if sm else ""
+                        res = fix_oida_catss(w, wt, lemma) if is_catss else fix_oida_rmac(w, wt, lemma)
+                        if not res:
+                            return m.group(0)
+                        new_wt, rule = res
+                        if new_wt not in valid_codes:
+                            missing_codes.add((out_name, f"{book_code} {ch}:{v}", w, wt, new_wt, rule))
+                            return m.group(0)
+                        mod_count += 1
+                        all_changes.append((out_name, f"{book_code} {ch}:{v}", w, strong, wt, new_wt, rule, lemma))
+                        new_attrs = attrs[:mm.start(1)] + new_wt + attrs[mm.end(1):]
+                        return f"\\w {w}|{new_attrs}\\w*"
+
+                    out_lines.append(USFM_W_RE.sub(repl_w, line))
+                zout.writestr(info.filename, "".join(out_lines).encode("utf-8"))
+
+        print(f"{out_name}: {mod_count} morph fixes applied")
+
+    if missing_codes:
+        print("WARNING: Some target morph codes were not found in RMAC/PMAD dict:")
+        for item in sorted(missing_codes):
+            print("  ", item)
+        sys.exit(1)
+
+    build_aligned_lxx.rebuild_ots_from_usfm_zips(TAG)
+
+    old_files = [
+        f"LXX_Brenton_Brenton-numbered_{PREV_TAG}_USFM.zip",
+        f"SweteLXX_Swete-numbered_{PREV_TAG}_USFM.zip",
+        f"LXX_Rahlfs_Rahlfs-numbered_{PREV_TAG}_USFM.zip",
+        f"LXX_Brenton_{PREV_TAG}.ot",
+        f"SweteLXX_{PREV_TAG}.ot",
+        f"LXX_Rahlfs_{PREV_TAG}.ot",
+    ]
+    for old_name in old_files:
+        p = ROOT / "modules" / old_name
+        if p.exists() or p.is_symlink():
+            p.unlink()
+            print(f"Removed replaced file: modules/{old_name}")
+
+    csv_path = ROOT / "change-logs" / f"LXX_morph_fixes_{TAG}.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["module", "verse", "word", "strongs", "old_morph", "new_morph", "rule", "lemma"])
+        w.writerows(all_changes)
+    print(f"Total changes logged to {csv_path.name}: {len(all_changes)}")
+
+
 if __name__ == "__main__":
-    main()
+    if "--usfm-and-replace" in sys.argv:
+        run_usfm_and_replace()
+    else:
+        main()
+

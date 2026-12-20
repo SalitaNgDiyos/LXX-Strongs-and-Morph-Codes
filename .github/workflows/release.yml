@@ -7,6 +7,7 @@ on:
       - 'modules/*.ot'
       - 'modules/*.dct.twm'
       - 'modules/*_USFM.zip'
+      - 'tools/fix_verb_morph.py'
   workflow_dispatch:
 
 permissions:
@@ -19,6 +20,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      - name: Build and replace updated LXX modules if pending
+        run: |
+          if [ -f "modules/LXX_Brenton_Brenton-numbered_2026-12-10_1950_USFM.zip" ] && [ ! -f "modules/LXX_Brenton_Brenton-numbered_2026-12-20_1805_USFM.zip" ]; then
+            python3 tools/fix_verb_morph.py --usfm-and-replace
+            python3 tools/audit_lxx_repo.py
+            git config user.name "Edmund Valdez"
+            git config user.email "46296587+SalitaNgDiyos@users.noreply.github.com"
+            git add -A modules/ change-logs/
+            git commit -m "LXX modules 2026-12-20_1805: built and replaced 2026-12-10_1950 modules"
+            git push origin HEAD:master
+          fi
       - name: Audit repository modules
         run: python3 tools/audit_lxx_repo.py
       - name: Release the module files that were updated
